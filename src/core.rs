@@ -185,10 +185,10 @@ impl<S: Slot> Core<S> {
             if state.closed {
                 return Err(Error::Closed);
             }
-            if state.waiters.is_empty() {
-                if let Some(acquired) = self.take(&mut state) {
-                    return Ok(acquired);
-                }
+            if state.waiters.is_empty()
+                && let Some(acquired) = self.take(&mut state)
+            {
+                return Ok(acquired);
             }
         }
         // Each later pass follows a cancellable wait, which reports cancellation.
