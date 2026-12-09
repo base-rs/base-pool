@@ -2,7 +2,7 @@
 name = "base-pool"
 version = "0.6.0"
 edition = "2024"
-rust-version = "1.87"
+rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/base-rs/base-pool"
 description = "Explicit singleplex and multiplex resource pools for Base"
