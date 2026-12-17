@@ -15,13 +15,13 @@ use std::{
 /// use restores concurrent capacity, but never manufactures opening credit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Admission {
-    pub max_concurrent: usize,
+    pub concurrency_limit: usize,
     pub opening_credit: Option<usize>,
 }
 impl Admission {
-    pub fn concurrent(max_concurrent: usize) -> Self {
+    pub fn concurrent(concurrency_limit: usize) -> Self {
         Self {
-            max_concurrent,
+            concurrency_limit,
             opening_credit: None,
         }
     }
@@ -71,7 +71,7 @@ impl<R: Send + Sync> Slot for MultiSlot<R> {
     type Acquired = (Arc<R>, UseId);
     fn available(&self) -> bool {
         !self.draining
-            && self.uses.len() < self.admission.max_concurrent
+            && self.uses.len() < self.admission.concurrency_limit
             && self
                 .admission
                 .opening_credit
@@ -338,7 +338,7 @@ impl<R: Send + Sync> MultiplexReservation<R> {
             slot.reserved -= 1;
             let accepted = !closed
                 && !slot.draining
-                && slot.active < slot.admission.max_concurrent
+                && slot.active < slot.admission.concurrency_limit
                 && slot.admission.opening_credit != Some(0);
             if accepted {
                 // Activation changes the existing obligation in place.

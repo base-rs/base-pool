@@ -26,7 +26,7 @@
 //! use base_scheduler::Cancellation;
 //!
 //! futures_lite::future::block_on(async {
-//!     let pool = SingleplexPool::new(Options { max_resources: 1, ..Options::default() })?;
+//!     let pool = SingleplexPool::new(Options { resource_count_limit: 1, ..Options::default() })?;
 //!     let cancellation = Cancellation::never();
 //!     let mut resource = loop {
 //!         match pool.acquire_or_reserve(&cancellation).await? {
@@ -120,22 +120,22 @@ use std::{fmt, future::Future};
 /// Hard bounds. Retiring resources continue to occupy resource capacity.
 #[derive(Clone, Debug)]
 pub struct Options {
-    pub max_resources: usize,
-    pub max_constructing: usize,
-    pub max_waiters: usize,
+    pub resource_count_limit: usize,
+    pub construction_count_limit: usize,
+    pub waiter_count_limit: usize,
 }
 impl Default for Options {
     fn default() -> Self {
         Self {
-            max_resources: 32,
-            max_constructing: 1,
-            max_waiters: 1024,
+            resource_count_limit: 32,
+            construction_count_limit: 1,
+            waiter_count_limit: 1024,
         }
     }
 }
 impl Options {
     pub fn validate(&self) -> Result<(), Error> {
-        if self.max_resources == 0 || self.max_constructing == 0 {
+        if self.resource_count_limit == 0 || self.construction_count_limit == 0 {
             Err(Error::InvalidOptions)
         } else {
             Ok(())

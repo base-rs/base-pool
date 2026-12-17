@@ -18,7 +18,7 @@ use base_scheduler::Cancellation;
 
 fn main() -> Result<(), base_pool::Error> {
     futures_lite::future::block_on(async {
-        let pool = SingleplexPool::new(Options { max_resources: 1, ..Options::default() })?;
+        let pool = SingleplexPool::new(Options { resource_count_limit: 1, ..Options::default() })?;
         let cancellation = Cancellation::never();
         let mut resource = loop {
             match pool.acquire_or_reserve(&cancellation).await? {

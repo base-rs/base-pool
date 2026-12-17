@@ -32,7 +32,7 @@ fn two_exchanges_reuse_one_tcp_resource_and_retirement_holds_capacity_through_cl
         assert_eq!(stream.read(&mut [0]).unwrap(), 0);
     });
     let pool = SingleplexPool::new(Options {
-        max_resources: 1,
+        resource_count_limit: 1,
         ..Default::default()
     })
     .unwrap();
