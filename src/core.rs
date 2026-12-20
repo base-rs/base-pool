@@ -154,8 +154,8 @@ impl<S: Slot> Core<S> {
         }
         state.available_from = ResourceId(state.next_resource);
         let mut counts = lock(&self.accounting.counts);
-        if counts.total() >= self.options.max_resources
-            || counts.building >= self.options.max_constructing
+        if counts.total() >= self.options.resource_count_limit
+            || counts.building >= self.options.construction_count_limit
         {
             return None;
         }
@@ -200,7 +200,7 @@ impl<S: Slot> Core<S> {
                     return Err(Error::Closed);
                 }
                 if waiter.ticket.is_none() {
-                    if state.waiters.len() >= self.options.max_waiters {
+                    if state.waiters.len() >= self.options.waiter_count_limit {
                         return Err(Error::WaitersFull);
                     }
                     let ticket = state.next_waiter;

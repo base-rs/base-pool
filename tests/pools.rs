@@ -95,11 +95,11 @@ fn retirement_waiter_wakes_for_empty_shutdown_and_last_aborted_constructor() {
     }
 }
 
-fn options(max: usize) -> Options {
+fn options(limit: usize) -> Options {
     Options {
-        max_resources: max,
-        max_constructing: max,
-        max_waiters: 64,
+        resource_count_limit: limit,
+        construction_count_limit: limit,
+        waiter_count_limit: 64,
     }
 }
 fn single_build<R: Send>(pool: &SingleplexPool<R>) -> SingleplexBuildPermit<R> {
@@ -293,9 +293,9 @@ fn retirement_while_leased_disables_reuse_and_defers_resource_cleanup() {
 fn construction_permits_enforce_resource_and_parallel_construction_limits() {
     block_on(async {
         let pool = SingleplexPool::<usize>::new(Options {
-            max_resources: 2,
-            max_constructing: 1,
-            max_waiters: 8,
+            resource_count_limit: 2,
+            construction_count_limit: 1,
+            waiter_count_limit: 8,
         })
         .unwrap();
         let first = single_build(&pool);
@@ -360,7 +360,7 @@ fn fifo_waiters_cannot_be_bypassed_and_cancelled_or_dropped_waiters_leave_no_hol
 fn waiter_bounds_precancellation_and_unpolled_acquisitions_do_not_consume_capacity() {
     block_on(async {
         let pool = SingleplexPool::<usize>::new(Options {
-            max_waiters: 0,
+            waiter_count_limit: 0,
             ..options(1)
         })
         .unwrap();
@@ -497,7 +497,7 @@ fn multiplex_consumable_opening_credit_is_not_restored_by_use_completion() {
         .commit(
             9,
             Admission {
-                max_concurrent: 4,
+                concurrency_limit: 4,
                 opening_credit: Some(1),
             },
         )
@@ -507,12 +507,12 @@ fn multiplex_consumable_opening_credit_is_not_restored_by_use_completion() {
     active.complete();
     assert_eq!(pool.stats().available, 0);
     resource.update(Admission {
-        max_concurrent: 4,
+        concurrency_limit: 4,
         opening_credit: Some(1),
     });
     let pending = reserve(&pool);
     resource.update(Admission {
-        max_concurrent: 4,
+        concurrency_limit: 4,
         opening_credit: Some(0),
     });
     assert!(matches!(pending.activate(), Err(Error::AdmissionChanged)));
@@ -810,14 +810,14 @@ fn cancelling_maintenance_waits_preserves_cleanup_and_shutdown_obligations() {
 fn invalid_zero_resource_or_constructor_limits_are_rejected() {
     assert!(matches!(
         SingleplexPool::<usize>::new(Options {
-            max_resources: 0,
+            resource_count_limit: 0,
             ..Options::default()
         }),
         Err(Error::InvalidOptions)
     ));
     assert!(matches!(
         MultiplexPool::<usize>::new(Options {
-            max_constructing: 0,
+            construction_count_limit: 0,
             ..Options::default()
         }),
         Err(Error::InvalidOptions)
