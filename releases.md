@@ -1,5 +1,15 @@
 # Releases
 
+## v0.9.0
+
+**Breaking changes**
+
+- base-pool requires base-scheduler 0.9, whose types its interfaces take, such as `Cancellation`, so a crate using base-scheduler directly moves to 0.9 with it; base-scheduler 0.9.0's release notes describe its changes. ([#24](https://github.com/base-rs/base-pool/pull/24))
+
+**Changes**
+
+- Require base-scheduler 0.9, whose pools and owned reads hand out base-buffer 0.5's `OwnedBuffer`. ([#24](https://github.com/base-rs/base-pool/pull/24))
+
 ## v0.8.0
 
 **Breaking changes**
