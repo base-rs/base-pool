@@ -55,6 +55,16 @@ Prepare a release with `cargo bake cargo:release:patch` (or `minor`, `major`, or
 
 See [releases.md](releases.md) for the full release history.
 
+### v0.9.0
+
+**Breaking changes**
+
+- base-pool requires base-scheduler 0.9, whose types its interfaces take, such as `Cancellation`, so a crate using base-scheduler directly moves to 0.9 with it; base-scheduler 0.9.0's release notes describe its changes. ([#24](https://github.com/base-rs/base-pool/pull/24))
+
+**Changes**
+
+- Require base-scheduler 0.9, whose pools and owned reads hand out base-buffer 0.5's `OwnedBuffer`. ([#24](https://github.com/base-rs/base-pool/pull/24))
+
 ### v0.8.0
 
 **Breaking changes**
@@ -81,10 +91,6 @@ See [releases.md](releases.md) for the full release history.
 - Update the task tooling to bake 0.25, bake-cargo 0.13.1, and base-project 0.1.16. ([#18](https://github.com/base-rs/base-pool/pull/18))
 - Run tasks with bake::main(), which reports errors through base-console. ([#17](https://github.com/base-rs/base-pool/pull/17))
 - Declare Rust 1.88 as the minimum supported version, as the Bake development tooling requires. ([#16](https://github.com/base-rs/base-pool/pull/16))
-
-### v0.6.0
-
-- **Breaking:** Use `base-scheduler 0.6`. Pool operations take its `Cancellation`, so callers must use the same scheduler version; pool behavior and admission accounting are unchanged, and Rust 1.87 remains the minimum.
 
 <!-- bake-readme:releases:end -->
 
