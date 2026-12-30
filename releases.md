@@ -1,5 +1,17 @@
 # Releases
 
+## v0.10.0
+
+**Breaking changes**
+
+- base-pool requires base-scheduler 0.10, whose types its interfaces take, such as `Cancellation`, so a crate using base-scheduler directly moves to 0.10 with it; base-scheduler 0.10.0's release notes describe its changes. ([#28](https://github.com/base-rs/base-pool/pull/28))
+
+**Changes**
+
+- Require base-scheduler 0.10, which reads and writes datagrams in batches, completes packet reads as closed after a read shutdown, and can keep Native tasks on their workers. ([#28](https://github.com/base-rs/base-pool/pull/28))
+- Update serde to 1.0.230, replacing the yanked 1.0.229, and base-project to 0.2.0, bake-cargo to 0.16.0, bake-test to 0.4.3 and bake to 0.30.1. ([#27](https://github.com/base-rs/base-pool/pull/27))
+- Publish each release when its pull request merges, using Bake Cargo 0.15.0. ([#26](https://github.com/base-rs/base-pool/pull/26))
+
 ## v0.9.0
 
 **Breaking changes**
