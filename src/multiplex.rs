@@ -41,24 +41,39 @@ enum Stage {
 }
 
 // Use identifiers are allocated in increasing order, so pushing at the back
-// keeps the list sorted, and it retains its allocation across uses. It is a
-// ring because uses mostly end in the order they began, near the front:
-// removing one shifts the shorter side, where a vector would shift every
-// later use.
+// keeps the list sorted, and it retains its allocation across uses. Uses
+// mostly end in the order they began, near the front, so a ring shifts the
+// few uses before the one removed, where a vector would shift every later
+// use.
 struct Uses(VecDeque<(UseId, Stage)>);
 impl Uses {
     fn len(&self) -> usize {
         self.0.len()
     }
+    // A use sought is most often at an end: a resource's only use, the
+    // oldest ending, or the newest becoming active. Those are checked before
+    // searching.
     fn position(&self, id: &UseId) -> Option<usize> {
-        self.0.binary_search_by(|(use_id, _)| use_id.cmp(id)).ok()
+        match (self.0.front(), self.0.back()) {
+            (Some((first, _)), _) if first == id => Some(0),
+            (_, Some((last, _))) if last == id => Some(self.0.len() - 1),
+            _ => self.0.binary_search_by(|(use_id, _)| use_id.cmp(id)).ok(),
+        }
     }
     fn get_mut(&mut self, id: &UseId) -> Option<&mut Stage> {
         self.position(id).map(|index| &mut self.0[index].1)
     }
     fn remove(&mut self, id: &UseId) -> Option<Stage> {
         self.position(id)
-            .and_then(|index| self.0.remove(index))
+            .and_then(|index| {
+                if index == 0 {
+                    self.0.pop_front()
+                } else if index == self.0.len() - 1 {
+                    self.0.pop_back()
+                } else {
+                    self.0.remove(index)
+                }
+            })
             .map(|(_, stage)| stage)
     }
 }

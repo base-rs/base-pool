@@ -62,10 +62,62 @@ Wake-count regressions verify that normal reservation, activation, release and c
 
 ## Uncontended acquisition (2026-10-30)
 
-An acquisition first checks cancellation and, under the state lock, takes an available resource or a construction reservation when no waiter is queued. Only an acquisition that cannot proceed registers a listener and joins the FIFO queue, so queued waiters still cannot be bypassed. Selection keeps stable registration order: the state records an identifier below which no slot is available. Commits, use and lease returns, rejected or dropped reservations and admission updates lower it to the affected identifier; a successful selection raises it to the chosen slot, and a failed search raises it past every registration. Draining, pruning and closure only reduce availability. Multiplex use stages are a ring kept sorted by allocation order, which retains its storage across uses; removing one shifts whichever side is shorter, which for uses ending near the front is the few uses before it, rather than every use after it.
+An acquisition first checks cancellation and, under the state lock, takes an available resource or a construction reservation when no waiter is queued. Only an acquisition that cannot proceed registers a listener and joins the FIFO queue, so queued waiters still cannot be bypassed. Selection keeps stable registration order: the state records an identifier below which no slot is available. Commits, use and lease returns, rejected or dropped reservations and admission updates lower it to the affected identifier; a successful selection raises it to the chosen slot, and a failed search raises it past every registration. Draining, pruning and closure only reduce availability. Multiplex use stages are a list kept sorted by allocation order, which retains its storage across uses.
 
 On Linux with the HTTP client benchmark at 32 concurrent HTTP/1 requests over TCP, user instructions per response fall from 19,479 to 18,907 and L1 data-cache misses from 586 to 562. Cycles and throughput move by about 1%, within run-to-run variation. The isolated capacity-one pool cycle falls from 2,555 to 2,106 instructions with the listener change alone. A synchronous `try_acquire` for established resources saved a further 245 instructions per response without reducing cycles or raising throughput, so it was not retained.
 
 ## Multiplex use storage (2026-12-31)
 
-Until 2026-12-31 the use stages were a vector. Under base-http's scratch HTTP/2 client at base-http cd5b41a9, with 128 or 1,024 requests in flight over connections of 100 streams, removing a use shifted about 1,000 bytes per request, and at most 1,584. The ring shifted no bytes in those runs, and callgrind counted the same instructions per request within 0.1%.
+Multiplex use stages are now a ring: uses mostly end in the order they began, near the front, so removing one shifts the few uses before it rather than every use after it. A use sought is most often at an end: a resource's only use, the oldest ending, or the newest becoming active. Lookup checks both ends before searching, and removal at an end pops it. The use stages were previously a vector. With an unpublished HTTP/2 client harness built on base-http cd5b41a9, with 128 or 1,024 requests in flight over connections of 100 streams, removing a use shifted about 1,000 bytes per request on average, and at most 1,584 bytes (99 uses) in one removal. The ring shifts none.
+
+Callgrind counted instructions per use with the program below, built in release mode against each variant. Each figure is the difference between 2,000 and 12,000 uses, divided by 10,000. `one` runs one use at a time on a resource of capacity one, as an HTTP/1 connection does. `hundred` opens 100 uses on a resource of capacity 100 and completes them in the order they began.
+
+| Use stages | `one` | `hundred` |
+|---|---|---|
+| Vector (before) | 996 | 1,171 |
+| Ring, searched | 1,107 | 1,175 |
+| Ring, ends checked first (kept) | 1,050 | 1,010 |
+| Ring, ends checked first, lookup and removal marked `#[inline]` | 1,076 | 1,046 |
+| Vector, ends checked first | 1,010 | 1,053 |
+
+The kept ring costs one use at a time 54 instructions more than the vector, about 0.25% of an HTTP/1 request in base-http's client benchmark, and saves 161 per use, 14%, at 100 in flight. Callgrind also counted it under base-http's client at 128 requests in flight: 21,110 instructions per request in each of three rounds, against 21,227 to 21,269. Searching the ring alone saved nothing, since its lookup is not inlined where the vector's was. Marking lookup and removal `#[inline]` made both cases slower. The vector with its ends checked first costs one use at a time only 14 more, but saves less at 100 in flight and still shifts every later use, which was what the ring set out to remove.
+
+```rust
+use base_pool::{Acquisition, Admission, MultiplexPool, MultiplexReservation, Options};
+use base_scheduler::Cancellation;
+use futures_lite::future::{block_on, poll_once};
+use std::hint::black_box;
+
+fn reserve(pool: &MultiplexPool<u32>) -> MultiplexReservation<u32> {
+    match block_on(poll_once(pool.acquire_or_reserve(&Cancellation::never()))) {
+        Some(Ok(Acquisition::Existing(permit))) => permit,
+        _ => panic!("expected capacity"),
+    }
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let case = args.next().unwrap();
+    let count: usize = args.next().unwrap().parse().unwrap();
+    let width: usize = if case == "one" { 1 } else { 100 };
+    let options = Options { resource_count_limit: 1, construction_count_limit: 1, waiter_count_limit: 64 };
+    let pool = MultiplexPool::new(options).unwrap();
+    let permit = match block_on(pool.acquire_or_reserve(&Cancellation::never())).unwrap() {
+        Acquisition::Build(permit) => permit,
+        Acquisition::Existing(_) => panic!("expected construction"),
+    };
+    let _resource = permit.commit(1, Admission::concurrent(width)).unwrap();
+    let mut uses = Vec::with_capacity(width);
+    for _ in 0..count / width {
+        for _ in 0..width {
+            uses.push(reserve(&pool).activate().unwrap());
+        }
+        for used in uses.drain(..) {
+            black_box(&used);
+            used.complete();
+        }
+    }
+}
+```
+
+It was built with `debug = "line-tables-only"` in release, against base-scheduler 0.10.0 and futures-lite 2.6.1, and run as `valgrind --tool=callgrind poolbench one 2000` and so on.
