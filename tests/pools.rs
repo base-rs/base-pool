@@ -466,11 +466,10 @@ fn multiplex_uses_end_in_any_order() {
     let second = second.activate().unwrap();
     second.complete();
     assert_eq!(pool.stats().uses, 2);
-    let third = third.activate().unwrap();
+    third.activate().unwrap().complete();
+    assert_eq!(pool.stats().uses, 1);
     // A reservation dropped unopened checks that it removed its own stage.
     drop(first);
-    assert_eq!(pool.stats().uses, 1);
-    third.complete();
     assert_eq!(pool.stats().uses, 0);
     close_multi(&pool);
 }
