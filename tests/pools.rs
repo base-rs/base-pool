@@ -451,6 +451,30 @@ fn multiplex_reservations_share_resource_and_dropping_unopened_uses_returns_capa
     close_multi(&pool);
 }
 
+// A use is found and ended in the middle of its resource's uses as well as at
+// either end, each acting on that use alone.
+#[test]
+fn multiplex_uses_end_in_any_order() {
+    let pool = MultiplexPool::new(options(1)).unwrap();
+    multi_build(&pool)
+        .commit(0, Admission::concurrent(3))
+        .unwrap();
+    let first = reserve(&pool);
+    let second = reserve(&pool);
+    let third = reserve(&pool);
+    assert_eq!(pool.stats().uses, 3);
+    let second = second.activate().unwrap();
+    second.complete();
+    assert_eq!(pool.stats().uses, 2);
+    let third = third.activate().unwrap();
+    // A reservation dropped unopened checks that it removed its own stage.
+    drop(first);
+    assert_eq!(pool.stats().uses, 1);
+    third.complete();
+    assert_eq!(pool.stats().uses, 0);
+    close_multi(&pool);
+}
+
 #[test]
 fn multiplex_capacity_reductions_revalidate_reservations_without_terminating_active_uses() {
     let pool = MultiplexPool::new(options(1)).unwrap();

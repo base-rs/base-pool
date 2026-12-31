@@ -68,9 +68,9 @@ On Linux with the HTTP client benchmark at 32 concurrent HTTP/1 requests over TC
 
 ## Multiplex use storage (2026-12-31)
 
-Multiplex use stages are now a ring: uses mostly end in the order they began, near the front, so removing one shifts the few uses before it rather than every use after it. A use sought is most often at an end: a resource's only use, the oldest ending, or the newest becoming active. Lookup checks both ends before searching, and removal at an end pops it. The use stages were previously a vector. With an unpublished HTTP/2 client harness built on base-http cd5b41a9, with 128 or 1,024 requests in flight over connections of 100 streams, removing a use shifted about 1,000 bytes per request on average, and at most 1,584 bytes (99 uses) in one removal. The ring shifts none.
+Finding or ending a resource's oldest or newest use neither searches nor shifts its other uses. Multiplex use stages are a ring: uses mostly end in the order they began, so ending the oldest pops it, and ending another shifts the shorter side rather than every later use. A use sought is most often at an end: a resource's only use, the oldest ending, or the newest becoming active. Lookup checks both ends before searching, and removal at an end pops it. The use stages were previously a vector. With an unpublished HTTP/2 client harness built on base-http cd5b41a9, with 128 or 1,024 requests in flight over connections of 100 streams, removing a use shifted about 1,000 bytes per request on average, and at most 1,584 bytes (99 uses) in one removal. The ring shifts none when a use ends at either end, and otherwise only the shorter side.
 
-Callgrind counted instructions per use with the program below, built in release mode against each variant. Each figure is the difference between 2,000 and 12,000 uses, divided by 10,000. `one` runs one use at a time on a resource of capacity one, as an HTTP/1 connection does. `hundred` opens 100 uses on a resource of capacity 100 and completes them in the order they began.
+Callgrind counted instructions per use with the program below, built in release mode with rustc 1.100.1 on x86-64 Linux against each variant: the vector at fcbedb7, the kept ring at 1ada67f, and the other rows as uncommitted patches on those revisions. Each figure is the difference between 2,000 and 12,000 uses, divided by 10,000. `one` runs one use at a time on a resource of capacity one, as an HTTP/1 connection does. `hundred` opens 100 uses on a resource of capacity 100 and completes them in the order they began.
 
 | Use stages | `one` | `hundred` |
 |---|---|---|
@@ -80,7 +80,7 @@ Callgrind counted instructions per use with the program below, built in release 
 | Ring, ends checked first, lookup and removal marked `#[inline]` | 1,076 | 1,046 |
 | Vector, ends checked first | 1,010 | 1,053 |
 
-The kept ring costs one use at a time 54 instructions more than the vector, about 0.25% of an HTTP/1 request in base-http's client benchmark, and saves 161 per use, 14%, at 100 in flight. Callgrind also counted it under base-http's client at 128 requests in flight: 21,110 instructions per request in each of three rounds, against 21,227 to 21,269. Searching the ring alone saved nothing, since its lookup is not inlined where the vector's was. Marking lookup and removal `#[inline]` made both cases slower. The vector with its ends checked first costs one use at a time only 14 more, but saves less at 100 in flight and still shifts every later use, which was what the ring set out to remove.
+The kept ring costs one use at a time 54 instructions more than the vector, about 0.3% of the 18,907 per HTTP/1 response above, and saves 161 per use, 14%, at 100 in flight. Callgrind also counted the HTTP/2 harness above at 128 requests in flight, on base-http 1fdfbdaa: 21,110 instructions per request with the kept ring in each of three rounds, against 21,227 to 21,269 with the vector. Searching the ring alone saved nothing, since its lookup is not inlined where the vector's was. Marking lookup and removal `#[inline]` made both cases slower. The vector with its ends checked first costs one use at a time only 14 more, but saves less at 100 in flight and still shifts every later use, which was what the ring set out to remove.
 
 ```rust
 use base_pool::{Acquisition, Admission, MultiplexPool, MultiplexReservation, Options};
@@ -100,7 +100,11 @@ fn main() {
     let case = args.next().unwrap();
     let count: usize = args.next().unwrap().parse().unwrap();
     let width: usize = if case == "one" { 1 } else { 100 };
-    let options = Options { resource_count_limit: 1, construction_count_limit: 1, waiter_count_limit: 64 };
+    let options = Options {
+        resource_count_limit: 1,
+        construction_count_limit: 1,
+        waiter_count_limit: 64,
+    };
     let pool = MultiplexPool::new(options).unwrap();
     let permit = match block_on(pool.acquire_or_reserve(&Cancellation::never())).unwrap() {
         Acquisition::Build(permit) => permit,
@@ -120,4 +124,4 @@ fn main() {
 }
 ```
 
-It was built with `debug = "line-tables-only"` in release, against base-scheduler 0.10.0 and futures-lite 2.6.1, and run as `valgrind --tool=callgrind poolbench one 2000` and so on.
+It was built as a binary `poolbench`, with base-pool as a path dependency, in release with `debug = "line-tables-only"`, against base-scheduler 0.10.0 and futures-lite 2.6.1, and run as `valgrind --tool=callgrind poolbench one 2000` and so on.

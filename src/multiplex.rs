@@ -42,9 +42,9 @@ enum Stage {
 
 // Use identifiers are allocated in increasing order, so pushing at the back
 // keeps the list sorted, and it retains its allocation across uses. Uses
-// mostly end in the order they began, near the front, so a ring shifts the
-// few uses before the one removed, where a vector would shift every later
-// use.
+// mostly end in the order they began, so ending one usually pops an end of
+// the ring, and otherwise shifts the shorter side, where a vector would shift
+// every later use.
 struct Uses(VecDeque<(UseId, Stage)>);
 impl Uses {
     fn len(&self) -> usize {
