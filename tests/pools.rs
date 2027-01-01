@@ -1,5 +1,5 @@
 // Released under the MIT License.
-// Copyright, 2026, by Samuel Williams.
+// Copyright, 2026-2027, by Samuel Williams.
 
 use base_pool::{
     Acquisition, Admission, Error, MultiplexBuildPermit, MultiplexPool, MultiplexReservation,
