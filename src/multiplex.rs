@@ -1,5 +1,5 @@
 // Released under the MIT License.
-// Copyright, 2026, by Samuel Williams.
+// Copyright, 2026-2027, by Samuel Williams.
 
 use crate::{
     Acquisition, Error, Options, Pool, ResourceId, Retirement, Stats,
@@ -7,6 +7,7 @@ use crate::{
 };
 use base_scheduler::Cancellation;
 use std::{
+    collections::VecDeque,
     ops::Deref,
     sync::{Arc, Weak},
 };
@@ -39,21 +40,41 @@ enum Stage {
     Cleaning,
 }
 
-// Use identifiers are allocated in increasing order, so pushing keeps the
-// list sorted; it retains its allocation across uses.
-struct Uses(Vec<(UseId, Stage)>);
+// Use identifiers are allocated in increasing order, so pushing at the back
+// keeps the list sorted, and it retains its allocation across uses. Uses
+// mostly end in the order they began, so ending one usually pops an end of
+// the ring, and otherwise shifts the shorter side, where a vector would shift
+// every later use.
+struct Uses(VecDeque<(UseId, Stage)>);
 impl Uses {
     fn len(&self) -> usize {
         self.0.len()
     }
+    // A use sought is most often at an end: a resource's only use, the
+    // oldest ending, or the newest becoming active. Those are checked before
+    // searching.
     fn position(&self, id: &UseId) -> Option<usize> {
-        self.0.binary_search_by(|(use_id, _)| use_id.cmp(id)).ok()
+        match (self.0.front(), self.0.back()) {
+            (Some((first, _)), _) if first == id => Some(0),
+            (_, Some((last, _))) if last == id => Some(self.0.len() - 1),
+            _ => self.0.binary_search_by(|(use_id, _)| use_id.cmp(id)).ok(),
+        }
     }
     fn get_mut(&mut self, id: &UseId) -> Option<&mut Stage> {
         self.position(id).map(|index| &mut self.0[index].1)
     }
     fn remove(&mut self, id: &UseId) -> Option<Stage> {
-        self.position(id).map(|index| self.0.remove(index).1)
+        self.position(id)
+            .and_then(|index| {
+                if index == 0 {
+                    self.0.pop_front()
+                } else if index == self.0.len() - 1 {
+                    self.0.pop_back()
+                } else {
+                    self.0.remove(index)
+                }
+            })
+            .map(|(_, stage)| stage)
     }
 }
 
@@ -83,7 +104,7 @@ impl<R: Send + Sync> Slot for MultiSlot<R> {
             .next_use
             .checked_add(1)
             .expect("multiplex use identifier space exhausted");
-        self.uses.0.push((id, Stage::Reserved));
+        self.uses.0.push_back((id, Stage::Reserved));
         self.reserved += 1;
         (self.resource.clone(), id)
     }
@@ -201,7 +222,7 @@ impl<R: Send + Sync> MultiplexBuildPermit<R> {
         let slot = MultiSlot {
             resource: Arc::new(resource),
             admission,
-            uses: Uses(Vec::new()),
+            uses: Uses(VecDeque::new()),
             reserved: 0,
             active: 0,
             next_use: 0,

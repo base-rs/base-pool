@@ -1,5 +1,5 @@
 // Released under the MIT License.
-// Copyright, 2026, by Samuel Williams.
+// Copyright, 2026-2027, by Samuel Williams.
 
 use base_pool::{
     Acquisition, Admission, Error, MultiplexBuildPermit, MultiplexPool, MultiplexReservation,
@@ -448,6 +448,29 @@ fn multiplex_reservations_share_resource_and_dropping_unopened_uses_returns_capa
     assert_eq!(next.load(Ordering::SeqCst), 1);
     assert_ne!(next.id(), second.id());
     drop((next, second));
+    close_multi(&pool);
+}
+
+// A use is found and ended in the middle of its resource's uses as well as at
+// either end, each acting on that use alone.
+#[test]
+fn multiplex_uses_end_in_any_order() {
+    let pool = MultiplexPool::new(options(1)).unwrap();
+    multi_build(&pool)
+        .commit(0, Admission::concurrent(3))
+        .unwrap();
+    let first = reserve(&pool);
+    let second = reserve(&pool);
+    let third = reserve(&pool);
+    assert_eq!(pool.stats().uses, 3);
+    let second = second.activate().unwrap();
+    second.complete();
+    assert_eq!(pool.stats().uses, 2);
+    third.activate().unwrap().complete();
+    assert_eq!(pool.stats().uses, 1);
+    // A reservation dropped unopened checks that it removed its own stage.
+    drop(first);
+    assert_eq!(pool.stats().uses, 0);
     close_multi(&pool);
 }
 
